@@ -34,6 +34,7 @@ class PhotoRepository(private val context: Context) {
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.Images.Media.DATE_ADDED,
             MediaStore.Images.Media.SIZE,
             MediaStore.Images.Media.WIDTH,
@@ -52,6 +53,7 @@ class PhotoRepository(private val context: Context) {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
+            val dateTakenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
             val dateCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
             val sizeCol = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
             val widthCol = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
@@ -62,7 +64,9 @@ class PhotoRepository(private val context: Context) {
                 val id = cursor.getLong(idCol)
                 val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
                 val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else "image/*"
+                val dateTakenMs = if (dateTakenCol >= 0) cursor.getLong(dateTakenCol) else 0L
                 val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                val effectiveDateSeconds = if (dateTakenMs > 0L) dateTakenMs / 1000L else dateAdded
                 val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                 val width = if (widthCol >= 0) cursor.getInt(widthCol) else 0
                 val height = if (heightCol >= 0) cursor.getInt(heightCol) else 0
@@ -79,7 +83,7 @@ class PhotoRepository(private val context: Context) {
                         uri = contentUri,
                         displayName = name.ifBlank { "IMG_$id" },
                         mimeType = mime.ifBlank { "image/*" },
-                        dateAddedSeconds = dateAdded,
+                        dateAddedSeconds = effectiveDateSeconds,
                         sizeBytes = size,
                         width = width,
                         height = height,
@@ -100,6 +104,7 @@ class PhotoRepository(private val context: Context) {
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.MIME_TYPE,
+            MediaStore.Video.Media.DATE_TAKEN,
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.WIDTH,
@@ -119,6 +124,7 @@ class PhotoRepository(private val context: Context) {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
+            val dateTakenCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_TAKEN)
             val dateCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
             val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
             val widthCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
@@ -130,7 +136,9 @@ class PhotoRepository(private val context: Context) {
                 val id = cursor.getLong(idCol)
                 val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
                 val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else "video/*"
+                val dateTakenMs = if (dateTakenCol >= 0) cursor.getLong(dateTakenCol) else 0L
                 val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                val effectiveDateSeconds = if (dateTakenMs > 0L) dateTakenMs / 1000L else dateAdded
                 val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                 val width = if (widthCol >= 0) cursor.getInt(widthCol) else 0
                 val height = if (heightCol >= 0) cursor.getInt(heightCol) else 0
@@ -148,7 +156,7 @@ class PhotoRepository(private val context: Context) {
                         uri = contentUri,
                         displayName = name.ifBlank { "VID_$id" },
                         mimeType = mime.ifBlank { "video/*" },
-                        dateAddedSeconds = dateAdded,
+                        dateAddedSeconds = effectiveDateSeconds,
                         sizeBytes = size,
                         width = width,
                         height = height,

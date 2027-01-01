@@ -68,7 +68,7 @@ class UpdateRepository {
 
     companion object {
         const val GITHUB_LATEST_RELEASE_URL =
-            "https://api.github.com/repos/charlenferreira/Prism/releases/latest"
+            "https://api.github.com/repos/charlenferreira/Prism-Photos/releases/latest"
         private const val TIMEOUT_MS = 10_000
 
         fun normalizeVersion(version: String): String {

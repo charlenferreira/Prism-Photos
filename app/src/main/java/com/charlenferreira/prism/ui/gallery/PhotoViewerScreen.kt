@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -96,7 +98,9 @@ import com.charlenferreira.prism.ui.components.LiquidGlassSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private data class EditorAppCandidate(
@@ -393,9 +397,16 @@ private fun EditAppPickerDialog(
     val context = LocalContext.current
     var showAllEditorsEvenIfRaw by remember(photo.id) { mutableStateOf(false) }
 
-    val allInstalledEditors = remember(photo.id, photo.mimeType) {
-        queryAllInstalledImageEditors(context, photo)
+    val editorsState by produceState<List<EditorAppCandidate>?>(
+        initialValue = null,
+        key1 = photo.id,
+        key2 = photo.mimeType
+    ) {
+        value = withContext(Dispatchers.IO) {
+            queryAllInstalledImageEditors(context, photo)
+        }
     }
+    val allInstalledEditors = editorsState.orEmpty()
 
     val displayedEditors = remember(allInstalledEditors, photo.isRaw, showAllEditorsEvenIfRaw) {
         if (photo.isRaw && !showAllEditorsEvenIfRaw) {
@@ -465,7 +476,19 @@ private fun EditAppPickerDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (displayedEditors.isEmpty()) {
+                if (editorsState == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(100.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                } else if (displayedEditors.isEmpty()) {
                     Text(
                         text = stringResource(R.string.no_editor_available),
                         style = MaterialTheme.typography.bodyMedium,

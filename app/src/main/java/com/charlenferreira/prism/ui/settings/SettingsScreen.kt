@@ -1,8 +1,5 @@
 package com.charlenferreira.prism.ui.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -30,13 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,17 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.charlenferreira.prism.BuildConfig
-import com.charlenferreira.prism.R
-import com.charlenferreira.prism.data.repository.UpdateInfo
 import com.charlenferreira.prism.ui.components.LiquidGlassSurface
 import com.charlenferreira.prism.ui.components.PrismBackdropState
 import com.charlenferreira.prism.ui.components.ProgressiveTopBlurScrim
@@ -67,7 +58,6 @@ fun SettingsScreen(
     @Suppress("UNUSED_PARAMETER") onScrollTick: () -> Unit = {}
 ) {
     val selectedTheme by viewModel.theme.collectAsStateWithLifecycle()
-    val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val statusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
 
@@ -207,13 +197,6 @@ fun SettingsScreen(
                 )
             }
         }
-
-        updateInfo?.let { info ->
-            UpdateAvailableDialog(
-                updateInfo = info,
-                onDismiss = { viewModel.dismissUpdateDialog() }
-            )
-        }
     }
 }
 
@@ -335,59 +318,4 @@ private fun ThemeCard(
             )
         }
     }
-}
-
-@Composable
-private fun UpdateAvailableDialog(
-    updateInfo: UpdateInfo,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.update_dialog_title),
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            val summary = buildString {
-                append("Prism v${updateInfo.latestVersion}")
-                if (updateInfo.releaseNotes.isNotBlank()) {
-                    append("\n\n")
-                    append(updateInfo.releaseNotes.take(280))
-                }
-            }
-            Text(
-                text = summary,
-                fontFamily = FontFamily.SansSerif,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl))
-                    try {
-                        context.startActivity(intent)
-                    } catch (_: ActivityNotFoundException) {
-                    }
-                    onDismiss()
-                },
-                modifier = Modifier.testTag("update_download_button")
-            ) {
-                Text(text = stringResource(R.string.update_dialog_download))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("update_later_button")
-            ) {
-                Text(text = stringResource(R.string.update_dialog_later))
-            }
-        }
-    )
 }

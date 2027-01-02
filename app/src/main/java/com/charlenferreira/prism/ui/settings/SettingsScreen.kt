@@ -67,7 +67,6 @@ fun SettingsScreen(
     @Suppress("UNUSED_PARAMETER") onScrollTick: () -> Unit = {}
 ) {
     val selectedTheme by viewModel.theme.collectAsStateWithLifecycle()
-    val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val statusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
 
@@ -206,13 +205,6 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-        }
-
-        updateInfo?.let { info ->
-            UpdateAvailableDialog(
-                updateInfo = info,
-                onDismiss = { viewModel.dismissUpdateDialog() }
-            )
         }
     }
 }

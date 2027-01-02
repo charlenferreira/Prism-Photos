@@ -18,9 +18,11 @@ class PhotoRepository(private val context: Context) {
         get() = context.contentResolver
 
     suspend fun loadMedia(): List<PhotoItem> = withContext(Dispatchers.IO) {
-        val items = mutableListOf<PhotoItem>()
-        items.addAll(queryImages())
-        items.addAll(queryVideos())
+        val images = queryImages()
+        val videos = queryVideos()
+        val items = ArrayList<PhotoItem>(images.size + videos.size)
+        items.addAll(images)
+        items.addAll(videos)
         items.sortWith(
             compareByDescending<PhotoItem> { it.dateAddedSeconds }
                 .thenByDescending { it.id }
@@ -29,7 +31,6 @@ class PhotoRepository(private val context: Context) {
     }
 
     private fun queryImages(): List<PhotoItem> {
-        val result = mutableListOf<PhotoItem>()
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
@@ -42,13 +43,14 @@ class PhotoRepository(private val context: Context) {
         )
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
 
-        contentResolver.query(
+        return contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             projection,
             null,
             null,
             sortOrder
         )?.use { cursor ->
+            val result = ArrayList<PhotoItem>(cursor.count.coerceAtLeast(0))
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
@@ -90,12 +92,11 @@ class PhotoRepository(private val context: Context) {
                     )
                 )
             }
-        }
-        return result
+            result
+        } ?: emptyList()
     }
 
     private fun queryVideos(): List<PhotoItem> {
-        val result = mutableListOf<PhotoItem>()
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
@@ -109,13 +110,14 @@ class PhotoRepository(private val context: Context) {
         )
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 
-        contentResolver.query(
+        return contentResolver.query(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             projection,
             null,
             null,
             sortOrder
         )?.use { cursor ->
+            val result = ArrayList<PhotoItem>(cursor.count.coerceAtLeast(0))
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
             val mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
@@ -159,8 +161,8 @@ class PhotoRepository(private val context: Context) {
                     )
                 )
             }
-        }
-        return result
+            result
+        } ?: emptyList()
     }
 
     suspend fun readExifMetadata(photo: PhotoItem): ExifMetadata = withContext(Dispatchers.IO) {

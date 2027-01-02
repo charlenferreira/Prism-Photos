@@ -8,7 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -59,10 +59,13 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,15 +92,27 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.size.Precision
 import com.charlenferreira.prism.R
 import com.charlenferreira.prism.data.model.PhotoItem
 import com.charlenferreira.prism.ui.components.LiquidGlassSurface
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
+
+private val PT_BR_LOCALE = Locale.forLanguageTag("pt-BR")
+private val VIEWER_HEADER_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d 'de' MMM  •  HH:mm", PT_BR_LOCALE)
+        .withZone(ZoneId.systemDefault())
 
 private data class EditorAppCandidate(
     val label: String,
@@ -144,10 +159,7 @@ fun PhotoViewerScreen(
         } else {
             System.currentTimeMillis()
         }
-        val ptBr = Locale("pt", "BR")
-        val date = SimpleDateFormat("d 'de' MMM", ptBr).format(Date(millis))
-        val time = SimpleDateFormat("HH:mm", ptBr).format(Date(millis))
-        "$date  •  $time"
+        VIEWER_HEADER_DATE_FORMATTER.format(Instant.ofEpochMilli(millis))
     }
 
     LaunchedEffect(pagerState.currentPage) {
@@ -393,8 +405,14 @@ private fun EditAppPickerDialog(
     val context = LocalContext.current
     var showAllEditorsEvenIfRaw by remember(photo.id) { mutableStateOf(false) }
 
-    val allInstalledEditors = remember(photo.id, photo.mimeType) {
-        queryAllInstalledImageEditors(context, photo)
+    val allInstalledEditors by produceState<List<EditorAppCandidate>>(
+        initialValue = emptyList(),
+        key1 = photo.id,
+        key2 = photo.mimeType
+    ) {
+        value = withContext(Dispatchers.IO) {
+            queryAllInstalledImageEditors(context, photo)
+        }
     }
 
     val displayedEditors = remember(allInstalledEditors, photo.isRaw, showAllEditorsEvenIfRaw) {
@@ -580,13 +598,31 @@ private fun ZoomablePhotoPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scale = remember(photo.id) { Animatable(1f) }
-    val offsetX = remember(photo.id) { Animatable(0f) }
-    val offsetY = remember(photo.id) { Animatable(0f) }
+    val scale = remember(photo.id) { mutableFloatStateOf(1f) }
+    val offsetX = remember(photo.id) { mutableFloatStateOf(0f) }
+    val offsetY = remember(photo.id) { mutableFloatStateOf(0f) }
+    var animJob by remember(photo.id) { mutableStateOf<Job?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(scale.value) {
-        onZoomStateChanged(scale.value > 1.02f)
+    LaunchedEffect(scale) {
+        snapshotFlow { scale.floatValue > 1.02f }
+            .distinctUntilChanged()
+            .collect { onZoomStateChanged(it) }
+    }
+
+    val displayMetrics = remember(context) { context.resources.displayMetrics }
+    val viewerImageRequest = remember(photo.id, photo.uri, displayMetrics.widthPixels, displayMetrics.heightPixels) {
+        ImageRequest.Builder(context)
+            .data(photo.uri)
+            .size(
+                width = displayMetrics.widthPixels.coerceAtLeast(1080),
+                height = displayMetrics.heightPixels.coerceAtLeast(1920)
+            )
+            .precision(Precision.INEXACT)
+            .allowHardware(true)
+            .crossfade(false)
+            .placeholderMemoryCacheKey("g256_${photo.id}")
+            .build()
     }
 
     fun clampOffset(targetScale: Float, rawX: Float, rawY: Float): Offset {
@@ -599,6 +635,34 @@ private fun ZoomablePhotoPage(
         )
     }
 
+    fun animateTransform(targetScale: Float, targetX: Float, targetY: Float) {
+        animJob?.cancel()
+        animJob = scope.launch {
+            val springSpec = spring<Float>(
+                dampingRatio = 0.78f,
+                stiffness = 360f
+            )
+            val startScale = scale.floatValue
+            val startX = offsetX.floatValue
+            val startY = offsetY.floatValue
+            launch {
+                animate(startScale, targetScale, animationSpec = springSpec) { value, _ ->
+                    scale.floatValue = value
+                }
+            }
+            launch {
+                animate(startX, targetX, animationSpec = springSpec) { value, _ ->
+                    offsetX.floatValue = value
+                }
+            }
+            launch {
+                animate(startY, targetY, animationSpec = springSpec) { value, _ ->
+                    offsetY.floatValue = value
+                }
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -607,28 +671,18 @@ private fun ZoomablePhotoPage(
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = { tapOffset ->
-                        scope.launch {
-                            val springSpec = spring<Float>(
-                                dampingRatio = 0.78f,
-                                stiffness = 360f
+                        if (scale.floatValue > 1.15f) {
+                            animateTransform(1f, 0f, 0f)
+                        } else {
+                            val targetScale = 2.5f
+                            val centerX = viewportSize.width / 2f
+                            val centerY = viewportSize.height / 2f
+                            val rawOffset = Offset(
+                                x = (centerX - tapOffset.x) * (targetScale - 1f),
+                                y = (centerY - tapOffset.y) * (targetScale - 1f)
                             )
-                            if (scale.value > 1.15f) {
-                                launch { scale.animateTo(1f, springSpec) }
-                                launch { offsetX.animateTo(0f, springSpec) }
-                                launch { offsetY.animateTo(0f, springSpec) }
-                            } else {
-                                val targetScale = 2.5f
-                                val centerX = viewportSize.width / 2f
-                                val centerY = viewportSize.height / 2f
-                                val rawOffset = Offset(
-                                    x = (centerX - tapOffset.x) * (targetScale - 1f),
-                                    y = (centerY - tapOffset.y) * (targetScale - 1f)
-                                )
-                                val clamped = clampOffset(targetScale, rawOffset.x, rawOffset.y)
-                                launch { scale.animateTo(targetScale, springSpec) }
-                                launch { offsetX.animateTo(clamped.x, springSpec) }
-                                launch { offsetY.animateTo(clamped.y, springSpec) }
-                            }
+                            val clamped = clampOffset(targetScale, rawOffset.x, rawOffset.y)
+                            animateTransform(targetScale, clamped.x, clamped.y)
                         }
                     }
                 )
@@ -636,6 +690,7 @@ private fun ZoomablePhotoPage(
             .pointerInput(photo.id) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    animJob?.cancel()
                     var zoomGestureActive = false
                     do {
                         val event = awaitPointerEvent()
@@ -643,22 +698,20 @@ private fun ZoomablePhotoPage(
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
 
-                        if (pointerCount >= 2 || scale.value > 1.02f) {
+                        if (pointerCount >= 2 || scale.floatValue > 1.02f) {
                             if (pointerCount >= 2 || abs(zoomChange - 1f) > 0.01f) {
                                 zoomGestureActive = true
                             }
-                            if (zoomGestureActive || scale.value > 1.02f) {
-                                val newScale = (scale.value * zoomChange).coerceIn(1f, 5f)
+                            if (zoomGestureActive || scale.floatValue > 1.02f) {
+                                val newScale = (scale.floatValue * zoomChange).coerceIn(1f, 5f)
                                 val clamped = clampOffset(
                                     targetScale = newScale,
-                                    rawX = offsetX.value + panChange.x,
-                                    rawY = offsetY.value + panChange.y
+                                    rawX = offsetX.floatValue + panChange.x,
+                                    rawY = offsetY.floatValue + panChange.y
                                 )
-                                scope.launch {
-                                    scale.snapTo(newScale)
-                                    offsetX.snapTo(clamped.x)
-                                    offsetY.snapTo(clamped.y)
-                                }
+                                scale.floatValue = newScale
+                                offsetX.floatValue = clamped.x
+                                offsetY.floatValue = clamped.y
                                 event.changes.forEach { change ->
                                     if (change.positionChanged()) {
                                         change.consume()
@@ -668,35 +721,24 @@ private fun ZoomablePhotoPage(
                         }
                     } while (event.changes.any { it.pressed })
 
-                    if (scale.value <= 1.02f) {
-                        scope.launch {
-                            val springSpec = spring<Float>(
-                                dampingRatio = 0.78f,
-                                stiffness = 360f
-                            )
-                            launch { scale.animateTo(1f, springSpec) }
-                            launch { offsetX.animateTo(0f, springSpec) }
-                            launch { offsetY.animateTo(0f, springSpec) }
-                        }
+                    if (scale.floatValue <= 1.02f) {
+                        animateTransform(1f, 0f, 0f)
                     }
                 }
             },
         contentAlignment = Alignment.Center
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(photo.uri)
-                .crossfade(true)
-                .build(),
+            model = viewerImageRequest,
             contentDescription = photo.displayName,
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                    translationX = offsetX.value
-                    translationY = offsetY.value
+                    scaleX = scale.floatValue
+                    scaleY = scale.floatValue
+                    translationX = offsetX.floatValue
+                    translationY = offsetY.floatValue
                 }
         )
 

@@ -125,15 +125,6 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val prismColors = LocalPrismColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 620f),
-        label = "iosSurfacePress"
-    )
-
     val useDark = darkFrostedOverride || prismColors.isDarkSurface
 
     val baseSurfaceColor = when {
@@ -166,29 +157,37 @@ fun LiquidGlassSurface(
         }
     }
 
-    val clickModifier = if (onClick != null) {
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            role = Role.Button,
-            onClick = onClick
+    val interactiveModifier = if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(
+            targetValue = if (isPressed) 0.965f else 1f,
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = 620f),
+            label = "iosSurfacePress"
         )
-    } else {
         Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(resolvedBgColor)
-            .border(width = 0.8.dp, brush = rimBorderBrush, shape = shape)
-            .then(clickModifier)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
             .graphicsLayer {
                 if (pressScale != 1f) {
                     scaleX = pressScale
                     scaleY = pressScale
                 }
             }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .background(resolvedBgColor, shape)
+            .border(width = 0.8.dp, brush = rimBorderBrush, shape = shape)
+            .clip(shape)
+            .then(interactiveModifier)
             .padding(contentPadding),
         content = content
     )

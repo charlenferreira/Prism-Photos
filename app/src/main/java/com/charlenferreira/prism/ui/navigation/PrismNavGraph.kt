@@ -50,6 +50,7 @@ fun PrismNavGraph(
     val currentDestination = backStackEntry?.destination
     val isViewerRoute = currentDestination?.hasRoute<ViewerRoute>() == true
 
+    val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var isGallerySelected by rememberSaveable { mutableStateOf(true) }
     val sharedBackdropState = rememberPrismBackdropState()
 
@@ -70,17 +71,21 @@ fun PrismNavGraph(
                             isGallerySelected = true
                         }
 
-                        if (isGallerySelected) {
-                            GalleryScreen(
-                                viewModel = galleryViewModel,
-                                onPhotoClick = { photoId ->
-                                    navController.navigate(ViewerRoute(photoId = photoId))
-                                }
-                            )
-                        } else {
-                            SettingsScreen(
-                                viewModel = settingsViewModel
-                            )
+                        saveableStateHolder.SaveableStateProvider(
+                            key = if (isGallerySelected) "tab_gallery" else "tab_settings"
+                        ) {
+                            if (isGallerySelected) {
+                                GalleryScreen(
+                                    viewModel = galleryViewModel,
+                                    onPhotoClick = { photoId ->
+                                        navController.navigate(ViewerRoute(photoId = photoId))
+                                    }
+                                )
+                            } else {
+                                SettingsScreen(
+                                    viewModel = settingsViewModel
+                                )
+                            }
                         }
                     }
 

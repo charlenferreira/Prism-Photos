@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.annotation.RequiresApi
+import kotlin.math.abs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,9 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.attributes = window.attributes.apply {
-                preferredRefreshRate = 60f
-            }
+            applySixtyHzLock()
         }
         enableEdgeToEdge()
         setContent {
@@ -71,6 +71,23 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { settingsViewModel.dismissUpdateDialog() }
                     )
                 }
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun applySixtyHzLock() {
+        val currentDisplay = display
+        val bestMode = currentDisplay?.let { d ->
+            val active = d.mode
+            d.supportedModes
+                .filter { it.physicalWidth == active.physicalWidth && it.physicalHeight == active.physicalHeight }
+                .minByOrNull { abs(it.refreshRate - 60f) }
+        }
+        window.attributes = window.attributes.apply {
+            preferredRefreshRate = 60f
+            if (bestMode != null && abs(bestMode.refreshRate - 60f) <= 2f) {
+                preferredDisplayModeId = bestMode.modeId
             }
         }
     }

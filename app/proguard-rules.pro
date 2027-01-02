@@ -18,4 +18,20 @@
 
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep kotlinx.serialization generated serializers for Navigation routes
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.charlenferreira.prism.**$$serializer { *; }
+-keepclassmembers class com.charlenferreira.prism.ui.navigation.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.charlenferreira.prism.ui.navigation.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+

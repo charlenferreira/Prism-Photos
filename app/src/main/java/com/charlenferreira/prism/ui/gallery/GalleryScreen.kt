@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -88,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.request.bitmapConfig
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.charlenferreira.prism.R
@@ -178,27 +180,37 @@ fun GalleryScreen(
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val filteredPhotos = remember(uiState, selectedCategory) {
-        val all = (uiState as? GalleryUiState.Success)?.photos.orEmpty()
+    val allPhotos = (uiState as? GalleryUiState.Success)?.photos.orEmpty()
+    val filteredPhotos = remember(allPhotos, selectedCategory) {
         when (selectedCategory) {
-            MediaCategoryTab.ALL -> all
-            MediaCategoryTab.RAW_DNG -> all.filter { it.isRaw }
-            MediaCategoryTab.VIDEOS -> all.filter { it.isVideo }
-            MediaCategoryTab.PHOTOS -> all.filter { !it.isVideo && !it.isRaw }
+            MediaCategoryTab.ALL -> allPhotos
+            MediaCategoryTab.RAW_DNG -> allPhotos.filter { it.isRaw }
+            MediaCategoryTab.VIDEOS -> allPhotos.filter { it.isVideo }
+            MediaCategoryTab.PHOTOS -> allPhotos.filter { !it.isVideo && !it.isRaw }
         }
     }
+
+    val groupedCache = remember(allPhotos) { mutableMapOf<MediaCategoryTab, List<GalleryGridEntry>>() }
 
     // Agrupa por dias ("17 de novembro" no ano atual; com ano apenas para anos anteriores)
     val gridEntries by produceState<List<GalleryGridEntry>>(
         initialValue = emptyList(),
-        key1 = filteredPhotos
+        key1 = allPhotos,
+        key2 = selectedCategory
     ) {
-        value = withContext(Dispatchers.Default) {
-            buildDayGroupedEntries(filteredPhotos)
+        val cached = groupedCache[selectedCategory]
+        if (cached != null) {
+            value = cached
+        } else {
+            val built = withContext(Dispatchers.Default) {
+                buildDayGroupedEntries(filteredPhotos)
+            }
+            groupedCache[selectedCategory] = built
+            value = built
         }
     }
 
-    val currentDateLabel by remember(gridEntries) {
+    val currentDateLabelState = remember(gridEntries) {
         derivedStateOf {
             val idx = gridState.firstVisibleItemIndex.coerceIn(0, (gridEntries.size - 1).coerceAtLeast(0))
             when (val entry = gridEntries.getOrNull(idx)) {
@@ -340,7 +352,7 @@ fun GalleryScreen(
 
         IosFototecaHeader(
             displayedCount = filteredPhotos.size,
-            dateLabel = currentDateLabel,
+            dateLabelProvider = { currentDateLabelState.value },
             selectedCategory = selectedCategory,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -430,7 +442,7 @@ private fun buildDayGroupedEntries(
 @Composable
 private fun IosFototecaHeader(
     displayedCount: Int,
-    dateLabel: String,
+    dateLabelProvider: () -> String,
     selectedCategory: MediaCategoryTab,
     modifier: Modifier = Modifier
 ) {
@@ -449,19 +461,9 @@ private fun IosFototecaHeader(
             )
 
             if (displayedCount > 0) {
-                val infoLine = buildString {
-                    if (dateLabel.isNotEmpty()) {
-                        append(dateLabel)
-                        append("  •  ")
-                    }
-                    append("$displayedCount itens")
-                }
-                Text(
-                    text = infoLine,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
+                GalleryHeaderSubtitle(
+                    displayedCount = displayedCount,
+                    dateLabelProvider = dateLabelProvider
                 )
             }
         }
@@ -486,6 +488,28 @@ private fun IosFototecaHeader(
             }
         }
     }
+}
+
+@Composable
+private fun GalleryHeaderSubtitle(
+    displayedCount: Int,
+    dateLabelProvider: () -> String
+) {
+    val dateLabel = dateLabelProvider()
+    val infoLine = buildString {
+        if (dateLabel.isNotEmpty()) {
+            append(dateLabel)
+            append("  •  ")
+        }
+        append("$displayedCount itens")
+    }
+    Text(
+        text = infoLine,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp)
+    )
 }
 
 @Composable
@@ -732,21 +756,22 @@ private fun PhotoGridTile(
     val imageRequest = remember(photo.id) {
         ImageRequest.Builder(context)
             .data(photo.uri)
-            .size(160)
+            .size(256)
             .precision(Precision.INEXACT)
+            .bitmapConfig(Bitmap.Config.RGB_565)
             .crossfade(false)
             .allowHardware(true)
-            .memoryCacheKey("g160_${photo.id}")
-            .diskCacheKey("g160_${photo.id}")
+            .memoryCacheKey("g256_${photo.id}")
+            .diskCacheKey("g256_${photo.id}")
             .build()
     }
 
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )

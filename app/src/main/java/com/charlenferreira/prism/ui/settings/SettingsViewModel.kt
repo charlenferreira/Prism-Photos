@@ -49,7 +49,10 @@ class SettingsViewModel(
     val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
 
     init {
-        checkForUpdates(manual = false)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(2_500L)
+            checkForUpdates(manual = false)
+        }
     }
 
     fun selectTheme(prismTheme: PrismTheme) {

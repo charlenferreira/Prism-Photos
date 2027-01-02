@@ -50,9 +50,14 @@ import com.charlenferreira.prism.data.model.ExifMetadata
 import com.charlenferreira.prism.data.model.PhotoItem
 import com.charlenferreira.prism.ui.components.LiquidGlassSurface
 import com.charlenferreira.prism.ui.theme.LocalPrismColors
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val EXIF_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE., d 'de' MMM 'de' yyyy  •  HH:mm", Locale.forLanguageTag("pt-BR"))
+        .withZone(ZoneId.systemDefault())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,12 +76,8 @@ fun ExifBottomSheet(
         } else {
             System.currentTimeMillis()
         }
-        val ptBr = Locale("pt", "BR")
-        val dateStr = SimpleDateFormat("EEE., d 'de' MMM 'de' yyyy", ptBr)
-            .format(Date(millis))
+        EXIF_DATE_FORMATTER.format(Instant.ofEpochMilli(millis))
             .replaceFirstChar { it.uppercase() }
-        val timeStr = SimpleDateFormat("HH:mm", ptBr).format(Date(millis))
-        "$dateStr  •  $timeStr"
     }
 
     val dividerColor = if (prismColors.isDarkSurface) {
